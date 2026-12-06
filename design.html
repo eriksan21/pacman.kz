@@ -116,9 +116,8 @@
       inset: 0;
       z-index: 1;
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: center;
-      padding-top: 112px;
       pointer-events: none;
     }
 
@@ -128,42 +127,70 @@
       height: 390px;
       border-radius: var(--radius-window);
       padding: 15px;
-      background: linear-gradient(155deg, #f7f7f7 0%, #e7e7e7 55%, #d9d9d9 100%);
-      border: 1px solid var(--frame-edge);
-      box-shadow:
-        20px 26px 44px rgba(17, 17, 17, 0.2),
-        inset 0 1px 1px rgba(255, 255, 255, 0.9),
-        inset 0 -2px 4px rgba(17, 17, 17, 0.08);
+      /* No fill here: the frame is drawn by ::before so the glass shows the view behind it */
+      background: none;
+      border: 1px solid transparent;
+      box-shadow: var(--frame-shadow);
+      /* --fit is set by JS so the largest size still fits between the nav and the config sheet */
+      transform: scale(var(--fit, 1));
+      transform-origin: center;
       transition:
         width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-        height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-        background 0.35s ease,
-        border-color 0.35s ease;
+        height 0.36s cubic-bezier(0.22, 1, 0.36, 1);
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
     }
 
+    /* Frame ring + centre mullion: full box minus the two glass openings.
+       Openings sit 3px inside each pane, so the panes' rounded corners
+       overlap the frame slightly, like glass seated in a glazing bead. */
+    .window-unit::before {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      z-index: 0;
+      border-radius: inherit;
+      background: var(--frame-bg);
+      border: 1px solid var(--frame-edge);
+      box-shadow: var(--frame-inset);
+      pointer-events: none;
+      -webkit-mask:
+        linear-gradient(#000 0 0),
+        linear-gradient(90deg, #000 calc(50% - 8px), transparent 0 calc(50% + 8px), #000 0)
+          19px 19px / calc(100% - 38px) calc(100% - 38px) no-repeat;
+      -webkit-mask-composite: xor;
+      mask:
+        linear-gradient(#000 0 0),
+        linear-gradient(90deg, #000 calc(50% - 8px), transparent 0 calc(50% + 8px), #000 0)
+          19px 19px / calc(100% - 38px) calc(100% - 38px) no-repeat;
+      mask-composite: exclude;
+    }
+
     /* Frame material states */
     .window-unit[data-frame="white"] {
-      background: linear-gradient(155deg, #f7f7f7 0%, #e7e7e7 55%, #d9d9d9 100%);
-      border-color: #c8c8cb;
+      --frame-bg: linear-gradient(155deg, #f7f7f7 0%, #e7e7e7 55%, #d9d9d9 100%);
+      --frame-edge: #c8c8cb;
+      --frame-shadow: 20px 26px 44px rgba(17, 17, 17, 0.2);
+      --frame-inset:
+        inset 0 1px 1px rgba(255, 255, 255, 0.9),
+        inset 0 -2px 4px rgba(17, 17, 17, 0.08);
     }
 
     .window-unit[data-frame="graphite"] {
-      background: linear-gradient(155deg, #43474d 0%, #2d3035 60%, #202226 100%);
-      border-color: #1a1c1f;
-      box-shadow:
-        20px 28px 46px rgba(17, 17, 17, 0.34),
+      --frame-bg: linear-gradient(155deg, #43474d 0%, #2d3035 60%, #202226 100%);
+      --frame-edge: #1a1c1f;
+      --frame-shadow: 20px 28px 46px rgba(17, 17, 17, 0.34);
+      --frame-inset:
         inset 0 1px 1px rgba(255, 255, 255, 0.22),
         inset 0 -2px 4px rgba(0, 0, 0, 0.4);
     }
 
     .window-unit[data-frame="oak"] {
-      background: linear-gradient(155deg, #d7b992 0%, #b99468 58%, #9b774d 100%);
-      border-color: #8c6941;
-      box-shadow:
-        20px 26px 44px rgba(45, 32, 18, 0.26),
+      --frame-bg: linear-gradient(155deg, #d7b992 0%, #b99468 58%, #9b774d 100%);
+      --frame-edge: #8c6941;
+      --frame-shadow: 20px 26px 44px rgba(45, 32, 18, 0.26);
+      --frame-inset:
         inset 0 1px 1px rgba(255, 245, 230, 0.55),
         inset 0 -2px 4px rgba(60, 40, 20, 0.22);
     }
@@ -171,6 +198,7 @@
     /* Individual glass panes */
     .window-pane {
       position: relative;
+      z-index: 1;
       border-radius: 10px;
       overflow: hidden;
       border: 1px solid rgba(255, 255, 255, 0.65);
@@ -181,7 +209,7 @@
       );
       backdrop-filter: blur(0px);
       -webkit-backdrop-filter: blur(0px);
-      box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.25);
+      box-shadow: inset 0 0 18px rgba(255, 255, 255, 0.25), 0 1px 3px rgba(17, 17, 17, 0.18);
       transition: background 0.35s ease, backdrop-filter 0.35s ease, -webkit-backdrop-filter 0.35s ease;
     }
 
@@ -774,6 +802,28 @@
       const priceValue = document.getElementById("priceValue");
       const orderBtn = document.getElementById("orderBtn");
       const glareToggle = document.getElementById("glareToggle");
+      const appScreen = document.querySelector(".app-screen");
+      const windowStage = document.querySelector(".window-stage");
+      const topNav = document.querySelector(".top-nav");
+      const configSheet = document.querySelector(".config-sheet");
+
+      // Place the stage in the free space between the top nav and the config sheet,
+      // and scale the window by one factor (from the largest size) so it never
+      // hides under the sheet while different sizes stay visibly different.
+      const FIT_GAP = 14;
+      const maxW = Math.max.apply(null, sizes.map(function (s) { return s.w; }));
+      const maxH = Math.max.apply(null, sizes.map(function (s) { return s.h; }));
+
+      function fitStage() {
+        const app = appScreen.getBoundingClientRect();
+        const top = topNav.getBoundingClientRect().bottom - app.top;
+        const bottom = configSheet.getBoundingClientRect().top - app.top;
+        const freeH = Math.max(0, bottom - top);
+        windowStage.style.top = top + "px";
+        windowStage.style.height = freeH + "px";
+        const fit = Math.min(1, (freeH - FIT_GAP * 2) / maxH, (app.width - FIT_GAP * 2) / maxW);
+        windowUnit.style.setProperty("--fit", Math.max(0.3, fit).toFixed(3));
+      }
 
       function formatRub(n) {
         return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " ₽";
@@ -852,6 +902,15 @@
       });
 
       render();
+      fitStage();
+      if ("ResizeObserver" in window) {
+        const ro = new ResizeObserver(fitStage);
+        ro.observe(appScreen);
+        ro.observe(configSheet);
+      } else {
+        window.addEventListener("resize", fitStage);
+      }
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitStage);
     })();
   </script>
 </body>
